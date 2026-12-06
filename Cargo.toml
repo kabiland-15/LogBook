@@ -1,0 +1,25 @@
+[package]
+name = "logbook"
+description = "Structured, filterable logging for services: separate access, application, job and engine logs, request ids, branch and timing helpers."
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[features]
+default = []
+# An axum middleware that writes the access log (one line per API call, with timing). Off unless asked for.
+axum = ["dep:axum"]
+
+[dependencies]
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["registry", "fmt", "env-filter"] }
+tracing-appender = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+uuid = { version = "1", features = ["v4"] }
+axum = { version = "0.8", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+tower = { version = "0.5", features = ["util"] }
