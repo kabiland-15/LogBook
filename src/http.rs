@@ -5,14 +5,14 @@
 //!     .only_under("/api/")                      // ignore the web board's own files
 //!     .slow(Duration::from_secs(3))             // mark and warn about anything slower
 //!     .quiet_path("/api/v1/health")             // a health check that polls every few seconds is not logged unless it fails
-//!     .who(|response| response.extensions().get::<User>().map(|u| u.name.clone()));
+//!     .who(|response| response.extensions().get::<Account>().map(|a| logbook::http::User { id: a.id.clone(), name: None }));
 //! let app = router.layer(axum::middleware::from_fn_with_state(access, logbook::http::handle));
 //! ```
 //!
 //! Every logged request gets a short id, put on the response as `X-Request-Id` and on a scope, so the lines the request causes
 //! in the other logs (engine, app) carry the same `rid`.
 //!
-//! The line: `GET /api/v1/games/x -> 200 12ms user=alice ip=203.0.113.9`, with ` SLOW` after the time for a slow request.
+//! The line: `GET /api/v1/games/x -> 200 12ms ip=203.0.113.9 user_id=7 user_name=alice thread_id=3`, with ` SLOW` after the time for a slow request.
 //! Passwords, tokens and tickets in the query string are replaced by `***`.
 
 use std::sync::Arc;
@@ -24,7 +24,14 @@ use axum::middleware::Next;
 use axum::response::Response;
 use tracing::Instrument;
 
-type Who = Box<dyn Fn(&Response) -> Option<String> + Send + Sync>;
+type Who = Box<dyn Fn(&Response) -> Option<User> + Send + Sync>;
+
+/// Who made a request: written as `user_id` and `user_name` on the access line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct User {
+    pub id: String,
+    pub name: Option<String>,
+}
 
 struct Inner {
     prefix: String,
@@ -86,7 +93,7 @@ impl AccessLog {
     }
 
     /// Says who made the request, from the response (a handler or earlier middleware can leave it in the extensions).
-    pub fn who(self, f: impl Fn(&Response) -> Option<String> + Send + Sync + 'static) -> AccessLog {
+    pub fn who(self, f: impl Fn(&Response) -> Option<User> + Send + Sync + 'static) -> AccessLog {
         self.edit(|i| i.who = Some(Box::new(f)))
     }
 }
@@ -167,30 +174,26 @@ pub async fn handle(State(log): State<AccessLog>, request: Request, next: Next) 
     if quiet {
         return response;
     }
-    let user = inner
-        .who
-        .as_ref()
-        .and_then(|who| who(&response))
-        .map(|u| format!(" user={u}"))
-        .unwrap_or_default();
+    let user = inner.who.as_ref().and_then(|who| who(&response));
     let ip = ip.map(|ip| format!(" ip={ip}")).unwrap_or_default();
     let mark = if slow { " SLOW" } else { "" };
     let ms = elapsed.as_millis();
-    span.in_scope(|| {
-        if slow || status >= 500 {
-            crate::access!(
-                warn,
-                "http",
-                "{method} {target} -> {status} {ms}ms{mark}{user}{ip}"
-            );
-        } else {
-            crate::access!(
-                info,
-                "http",
-                "{method} {target} -> {status} {ms}ms{mark}{user}{ip}"
-            );
-        }
+    let level = if slow || status >= 500 {
+        "warn"
+    } else {
+        "info"
+    };
+    let record = serde_json::json!({
+        "log_type": "access",
+        "level": level,
+        "component": "http",
+        "request_id": rid,
+        "log_message": format!("{method} {target} -> {status} {ms}ms{mark}{ip}"),
+        "user_id": user.as_ref().map(|u| u.id.clone()),
+        "user_name": user.and_then(|u| u.name),
     });
+    // The record always has a message and a known level, so this cannot fail.
+    let _ = crate::log_value(record);
     response
 }
 

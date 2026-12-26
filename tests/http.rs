@@ -63,7 +63,12 @@ fn access() -> AccessLog {
         .slow(Duration::from_millis(20))
         .quiet_path("/api/health")
         .quiet_path("/api/sick")
-        .who(|r| r.extensions().get::<User>().map(|u| u.0.clone()))
+        .who(|r| {
+            r.extensions().get::<User>().map(|u| logbook::http::User {
+                id: u.0.clone(),
+                name: Some("Alice B".into()),
+            })
+        })
 }
 
 async fn get_with(router: &Router, uri: &str, headers: &[(&str, &str)]) -> Response {
@@ -193,10 +198,13 @@ async fn who_and_where_from_are_on_the_line_and_secrets_in_the_url_are_not() {
     drop(guard);
     let access = read(d.path(), "access.log");
     let who = &lines_with(&access, "/api/who")[0];
-    assert!(who.ends_with(" user=alice ip=203.0.113.9"), "{who}");
+    assert!(
+        who.contains(" ip=203.0.113.9 user_id=alice user_name=\"Alice B\" thread_id="),
+        "{who}"
+    );
     let live = &lines_with(&access, "/api/live")[0];
     assert!(live.contains("/api/live?ticket=***&n=2"), "{live}");
-    assert!(live.ends_with(" ip=198.51.100.4"), "{live}");
+    assert!(live.contains(" ip=198.51.100.4 thread_id="), "{live}");
     for file in ["access.log", "app.log", "jobs.log", "engine.log"] {
         assert!(
             !read(d.path(), file).contains("SUPERSECRET123"),

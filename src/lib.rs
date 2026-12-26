@@ -42,6 +42,7 @@ mod format;
 #[cfg(feature = "axum")]
 pub mod http;
 mod macros;
+mod record;
 mod rolling;
 mod timer;
 
@@ -51,6 +52,7 @@ use std::path::PathBuf;
 
 pub use category::{Categories, Category, category_of};
 pub use ctx::{new_id, scope};
+pub use record::{Record, RecordError, log_json, log_value};
 pub use rolling::{Rolling, RollingFile};
 pub use timer::Timer;
 /// Re-exported so the macros work without the caller depending on `tracing` by name.
