@@ -1,4 +1,4 @@
-//! # logbook
+//! # LogBook
 //!
 //! Logging for a service, with the lines sorted into four logs so you can read the one you want:
 //!

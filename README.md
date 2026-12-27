@@ -1,4 +1,4 @@
-# logbook
+# LogBook
 
 Logging for a service, with the lines sorted into four logs so you can read the one you want.
 
@@ -41,7 +41,7 @@ grep BRANCH logs/app.log                               # which way the if checks
 
 ```toml
 # Cargo.toml
-logbook = { path = "../logbook", features = ["axum"] }      # or { git = "...", features = ["axum"] } once it is pushed
+logbook = { path = "../LogBook", features = ["axum"] }      # or { git = "...", features = ["axum"] } once it is pushed
 ```
 
 ```rust
